@@ -1,12 +1,87 @@
+import json
+import logging
 import os
+from pathlib import Path
+from typing import Any
 
 import requests
 from dotenv import load_dotenv
 from langchain_openai import ChatOpenAI
 
 from langchain.agents import create_agent
+from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.tools import tool
 from langgraph.checkpoint.memory import InMemorySaver
+
+# --------------------
+# Logging
+# --------------------
+
+LOG_PATH = Path(__file__).resolve().parent / "logs/app.log"
+
+
+def configure_logging() -> logging.Logger:
+    LOG_PATH.parent.mkdir(exist_ok=True)
+    logger = logging.getLogger("py_search_agent")
+
+    if not logger.handlers:
+        handler = logging.FileHandler(LOG_PATH, encoding="utf-8")
+        handler.setFormatter(
+            logging.Formatter("%(asctime)s %(levelname)s %(message)s")
+        )
+        logger.addHandler(handler)
+        logger.setLevel(logging.INFO)
+
+    return logger
+
+
+logger = configure_logging()
+
+
+def to_json(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, default=str)
+
+
+class AgentLogHandler(BaseCallbackHandler):
+    def on_chat_model_start(self, serialized, messages, **kwargs):
+        payload = [
+            [message.model_dump(mode="json") for message in batch]
+            for batch in messages
+        ]
+        logger.info("LLM request: %s", to_json(payload))
+
+    def on_llm_end(self, response, **kwargs):
+        payload = [
+            [
+                generation.message.model_dump(mode="json")
+                if hasattr(generation, "message")
+                else generation.text
+                for generation in batch
+            ]
+            for batch in response.generations
+        ]
+        logger.info("LLM response: %s", to_json(payload))
+
+    def on_llm_error(self, error, **kwargs):
+        logger.error(
+            "LLM error: %s",
+            error,
+            exc_info=(type(error), error, error.__traceback__)
+        )
+
+    def on_tool_start(self, serialized, input_str, **kwargs):
+        logger.info("Tool request: name=%s input=%s", serialized.get("name"), input_str)
+
+    def on_tool_end(self, output, **kwargs):
+        logger.info("Tool response: %s", output)
+
+    def on_tool_error(self, error, **kwargs):
+        logger.error(
+            "Tool error: %s",
+            error,
+            exc_info=(type(error), error, error.__traceback__)
+        )
+
 
 # --------------------
 # Tool
@@ -85,23 +160,28 @@ def build_agent():
 
 def main():
     agent = build_agent()
+    user_request = "Расскажи историю искусственного интеллекта"
+    logger.info("User request: %s", user_request)
     response = agent.invoke(
         {
             "messages": [
                 {
                     "role": "user",
-                    "content": "Расскажи историю искусственного интеллекта"
+                    "content": user_request
                 }
             ]
         },
         config={
             "configurable": {
                 "thread_id": "session1"
-            }
+            },
+            "callbacks": [AgentLogHandler()]
         }
     )
 
-    print(response["messages"][-1].content)
+    answer = response["messages"][-1].content
+    logger.info("Final answer: %s", answer)
+    print(answer)
 
 
 if __name__ == "__main__":
