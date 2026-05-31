@@ -1,8 +1,8 @@
 # Python Research Agent with LangChain
 
 A small research-agent prototype built with LangChain. The agent receives a
-question, decides whether it needs additional context, and can query the
-Russian-language Wikipedia API before producing an answer.
+question, decides whether it needs additional context, and can query Wikipedia
+before producing an answer.
 
 The current version is intentionally simple: it runs one predefined research
 request from `app.py`, keeps the conversation state in memory, prints the final
@@ -12,6 +12,7 @@ answer to the terminal, and writes execution details to `logs/app.log`.
 
 - LangChain agent with a configurable OpenAI-compatible API endpoint
 - `search_wikipedia` tool for retrieving introductory Wikipedia extracts
+- Russian and English response modes with matching Wikipedia sources
 - In-memory conversation checkpointing with LangGraph
 - Callback-based logging for user requests, model calls, tool calls, errors,
   and final answers
@@ -54,6 +55,13 @@ Optionally, set an OpenAI-compatible API endpoint:
 OPENAI_BASE_URL=https://your-provider.example/v1
 ```
 
+The default language is English. Set `APP_LANGUAGE` to use another supported
+language:
+
+```dotenv
+APP_LANGUAGE=ru
+```
+
 ## Running the Agent
 
 Run the application from the project root:
@@ -62,14 +70,26 @@ Run the application from the project root:
 python app.py
 ```
 
+You can override the language from the command line:
+
+```bash
+python app.py --language ru
+```
+
+Supported language codes are `ru` and `en`. The command-line option takes
+priority over `APP_LANGUAGE`.
+
 The script sends the predefined request from `main()` to the agent and prints
-the final answer. Execution logs are written to:
+the localized final answer. The system prompt, initial question, Wikipedia
+endpoint, and tool messages use the selected language. Execution logs are
+written to:
 
 ```text
 logs/app.log
 ```
 
-To try another request, update the `user_request` value in `app.py`.
+To try another request, update the matching `user_request` value in the
+`LOCALIZATIONS` dictionary in `app.py`.
 
 ## Roadmap
 
@@ -93,4 +113,3 @@ To try another request, update the `user_request` value in `app.py`.
    Replace in-memory checkpointing with persistent storage and add more
    research tools, such as additional encyclopedias, documentation sources, or
    web search providers.
-
